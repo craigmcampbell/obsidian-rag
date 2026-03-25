@@ -1,0 +1,9 @@
+{
+  "id": "obsidian-rag",
+  "name": "Vault RAG",
+  "version": "1.0.0",
+  "minAppVersion": "1.0.0",
+  "description": "Query your vault using local embeddings and Claude.",
+  "author": "Craig",
+  "isDesktopOnly": true
+}

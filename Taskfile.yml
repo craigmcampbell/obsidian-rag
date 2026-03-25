@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+
+version: '3'
+
+vars:
+  GREETING: Hello, world!
+  VAULT: ./vault
+
+tasks:
+  copy-plugin:
+    desc: Copy the plugin to the designated vault
+    dir: ./obsidian
+    cmds:
+      - mkdir -p "{{.VAULT}}/.obsidian/plugins/obsidian-rag" && cp main.js manifest.json styles.css "{{.VAULT}}/.obsidian/plugins/obsidian-rag"
+  ingest:
+    desc: Ingest the vault
+    cmds:
+      - python ingest.py --vault "{{.VAULT}}"
+    silent: true
+  ingest-reset:
+    desc: Ingest the vault
+    cmds:
+      - python ingest.py --vault "{{.VAULT}}" --reset
+    silent: true
+  server:
+    desc: Run the server
+    cmds:
+      - uvicorn server:app --host 127.0.0.1 --port 8000 --reload
+    silent: true

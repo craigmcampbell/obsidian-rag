@@ -1,0 +1,16 @@
+{
+  "name": "obsidian-rag",
+  "version": "1.0.0",
+  "description": "RAG plugin for Obsidian using local embeddings and Claude",
+  "main": "main.js",
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "tsc --noEmit && node esbuild.config.mjs production"
+  },
+  "devDependencies": {
+    "@types/node": "^18.0.0",
+    "esbuild": "^0.19.0",
+    "obsidian": "latest",
+    "typescript": "^5.0.0"
+  }
+}

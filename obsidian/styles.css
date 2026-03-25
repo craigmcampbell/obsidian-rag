@@ -1,0 +1,116 @@
+/* Vault RAG plugin styles */
+
+.rag-container {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 12px;
+  gap: 10px;
+  box-sizing: border-box;
+}
+
+.rag-input-row {
+  display: flex;
+  gap: 8px;
+}
+
+.rag-input {
+  flex: 1;
+  resize: none;
+  min-height: 60px;
+  padding: 8px;
+  border-radius: 6px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-normal);
+  font-family: var(--font-interface);
+  font-size: var(--font-ui-small);
+  line-height: 1.5;
+}
+
+.rag-input:focus {
+  outline: none;
+  border-color: var(--interactive-accent);
+}
+
+.rag-submit-btn {
+  align-self: flex-end;
+  padding: 6px 14px;
+  border-radius: 6px;
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+  border: none;
+  cursor: pointer;
+  font-size: var(--font-ui-small);
+  white-space: nowrap;
+}
+
+.rag-submit-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.rag-results {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.rag-answer {
+  background: var(--background-secondary);
+  border-radius: 8px;
+  padding: 12px;
+  font-size: var(--font-ui-small);
+  line-height: 1.6;
+  color: var(--text-normal);
+  white-space: pre-wrap;
+}
+
+.rag-sources-label {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 4px;
+}
+
+.rag-sources {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rag-source-link {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-accent);
+  cursor: pointer;
+  text-decoration: none;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: var(--background-secondary);
+  transition: background 0.15s;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rag-source-link:hover {
+  background: var(--background-modifier-hover);
+}
+
+.rag-error {
+  color: var(--text-error);
+  font-size: var(--font-ui-small);
+  padding: 8px;
+  background: var(--background-secondary);
+  border-radius: 6px;
+}
+
+.rag-status {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  text-align: center;
+  padding: 8px;
+}
