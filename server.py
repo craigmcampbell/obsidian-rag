@@ -23,10 +23,10 @@ from dotenv import load_dotenv
 
 CHROMA_PATH   = "./chroma_db"
 COLLECTION    = "obsidian_vault"
-MODEL_NAME    = "all-MiniLM-L6-v2"
+MODEL_NAME    = "all-mpnet-base-v2"
 CLAUDE_MODEL  = "claude-sonnet-4-6"
 
-TOP_K         = 5       # number of chunks to retrieve
+TOP_K         = 20       # number of chunks to retrieve
 MAX_TOKENS    = 1024    # max tokens in Claude's response
 
 SYSTEM_PROMPT = """You are a helpful assistant with access to the user's personal Obsidian notes.

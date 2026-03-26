@@ -21,7 +21,7 @@ from sentence_transformers import SentenceTransformer
 
 CHROMA_PATH = "./chroma_db"        # where the vector DB is stored on disk
 COLLECTION  = "obsidian_vault"
-MODEL_NAME  = "all-MiniLM-L6-v2"  # fast, good quality, ~80MB download on first run
+MODEL_NAME  = "all-mpnet-base-v2"  # fast, good quality, ~80MB download on first run
 
 CHUNK_SIZE    = 512   # characters per chunk
 CHUNK_OVERLAP = 64    # overlap between consecutive chunks
@@ -45,6 +45,9 @@ def clean_markdown(text: str) -> str:
     text = re.sub(r"\[\[([^\]]+)\]\]", r"\1", text)
     # Remove image embeds
     text = re.sub(r"!\[.*?\]\(.*?\)", "", text)
+    # Normalize checklist items to readable text
+    text = re.sub(r"^- \[ \] (.+)$", r"(open) \1", text, flags=re.MULTILINE)
+    text = re.sub(r"^- \[x\] (.+)$", r"(done) \1", text, flags=re.MULTILINE)
     # Collapse excessive whitespace
     text = re.sub(r"\n{3,}", "\n\n", text)
     return text.strip()
@@ -101,14 +104,18 @@ def ingest(vault_path: Path, reset: bool = False):
 
         chunks = chunk_text(text)
         rel_path = str(md_file.relative_to(vault_path))
+        note_title = md_file.stem  # filename without .md extension
 
         ids        = [stable_id(md_file, i) for i in range(len(chunks))]
         metadatas  = [{"source": rel_path, "chunk": i} for i in range(len(chunks))]
-        embeddings = model.encode(chunks, show_progress_bar=False).tolist()
+
+        # Prefix each chunk with the note title so title-based queries match reliably
+        titled_chunks = [f"Note: {note_title}\n\n{chunk}" for chunk in chunks]
+        embeddings = model.encode(titled_chunks, show_progress_bar=False).tolist()
 
         collection.upsert(
             ids=ids,
-            documents=chunks,
+            documents=titled_chunks,  # store with title prefix so Claude sees it too
             embeddings=embeddings,
             metadatas=metadatas,
         )
