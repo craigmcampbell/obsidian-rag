@@ -1,0 +1,39 @@
+services:
+  chromadb:
+    image: chromadb/chroma:latest
+    restart: unless-stopped
+    volumes:
+      - chroma_data:/chroma/chroma
+    ports:
+      - "127.0.0.1:8001:8000" # exposed locally only, not to the network
+
+  server:
+    build: .
+    restart: unless-stopped
+    command: uvicorn server:app --host 0.0.0.0 --port 8000
+    ports:
+      - "127.0.0.1:8000:8000" # Obsidian plugin connects here
+    environment:
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - CHROMA_HOST=chromadb
+      - CHROMA_PORT=8000
+    depends_on:
+      - chromadb
+    volumes:
+      - ./model_cache:/root/.cache/huggingface # persist downloaded model
+
+  watcher:
+    build: .
+    restart: unless-stopped
+    command: python watcher.py --vault /vault
+    environment:
+      - CHROMA_HOST=chromadb
+      - CHROMA_PORT=8000
+    depends_on:
+      - chromadb
+    volumes:
+      - ${VAULT_PATH}:/vault:ro # mount vault read-only
+      - ./model_cache:/root/.cache/huggingface # share cached model with server
+
+volumes:
+  chroma_data:
