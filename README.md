@@ -1,131 +1,228 @@
 # Obsidian RAG
 
-Local RAG pipeline: index Markdown notes into [ChromaDB](https://www.trychroma.com/), then answer questions with retrieval + [Anthropic](https://www.anthropic.com/) Claude. Embedding model: `all-MiniLM-L6-v2` (Sentence Transformers).
+Local-first RAG stack for Obsidian notes:
+- index markdown notes into ChromaDB
+- query with FastAPI
+- answer with Anthropic Claude
+- optional file watcher + Docker Compose workflow
+
+Default embedding model: `all-mpnet-base-v2` (Sentence Transformers).
 
 ---
 
-## First-time setup
+## Quick start (local Python)
 
-### Prerequisites
+### Prereqs
 
-- **Python** 3.10+ recommended (torch / sentence-transformers stack).
-- **[Task](https://taskfile.dev/installation/)** (`task`) if you want to use `Taskfile.yml` shortcuts.
-- An **Anthropic API key** for `/query`.
+- Python 3.10+ (3.11 recommended)
+- [Task](https://taskfile.dev/installation/) optional (`task`)
+- Anthropic API key
 
-### 1. Clone and enter the repo
-
-```bash
-git clone <repository-url> obsidian-rag
-cd obsidian-rag
-```
-
-### 2. Virtual environment and dependencies
+### Setup
 
 ```bash
 python3 -m venv .venv
-source .venv/bin/activate   # Windows: .venv\Scripts\activate
+source .venv/bin/activate
 pip install -U pip
 pip install -r requirements.txt
-pip install fastapi anthropic
 ```
 
-`requirements.txt` pins the Chroma / embedding stack; **`server.py` also needs FastAPI and the Anthropic SDK**, so the second `pip install` line is required unless you add those packages to the file yourself.
-
-### 3. Environment variables
+Copy env file:
 
 ```bash
-cp env.sample .env
+cp .env.sample .env
 ```
 
-Edit `.env` and set:
+Set at minimum:
 
 ```env
 ANTHROPIC_API_KEY=sk-ant-...
 ```
 
-The server loads `.env` from the project root via `python-dotenv`.
-
-### 4. Vault path
-
-- **Default for Task:** `Taskfile.yml` uses `VAULT: ./vault`. Put your Obsidian vault (or a symlink) at `./vault`, **or** override when running tasks, e.g. `task VAULT=/absolute/path/to/vault ingest`.
-- **Direct scripts:** pass `--vault` to `ingest.py` (see below).
-
-### 5. Index notes, then start the API
+Then run:
 
 ```bash
-# Option A — Task
 task ingest
 task server
-
-# Option B — raw commands
-python ingest.py --vault /path/to/vault
-uvicorn server:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-On first run, the embedding model downloads (on the order of ~80MB). Vector data is stored under `./chroma_db` (gitignored).
-
----
-
-## `ingest.py`
-
-Indexes **all `*.md` files** under the vault:
-
-- **Skips** paths inside hidden directories (any path component starting with `.`).
-- **Cleans** text: YAML frontmatter removed, `[[wikilinks]]` resolved to display text, image embeds stripped, extra blank lines collapsed.
-- **Chunks** by character length (512 chars, 64 overlap), embeds with `all-MiniLM-L6-v2`, **upserts** into Chroma collection `obsidian_vault` with cosine space, persisted at `./chroma_db`.
-- **IDs** are deterministic per file + chunk index so re-runs update cleanly.
+Or without Task:
 
 ```bash
-python ingest.py --vault /path/to/vault
-python ingest.py --vault /path/to/vault --reset   # delete collection then re-index
+python rag/ingest.py --vault /absolute/path/to/vault
+uvicorn rag/server:app --host 127.0.0.1 --port 8000 --reload
 ```
 
 ---
 
-## `server.py`
+## What changed recently
 
-FastAPI app that:
+- Script paths are namespaced under `rag/` (for example `rag/server.py`, `rag/ingest.py`, `rag/watcher.py`).
+- Default embedding model is now `all-mpnet-base-v2`.
+- Query flow now includes LLM-based metadata filter extraction before vector search.
+- Ingest now normalizes frontmatter keys across the vault so Chroma filters work reliably.
+- Docker Compose includes three services: `chromadb`, `server`, `watcher`.
+- Added `task ingest-docker` to ingest against Chroma running on `localhost:8001`.
 
-1. Loads the same Chroma collection and embedding model as ingest.
-2. On **`POST /query`**, embeds the user question, retrieves `top_k` chunks (default 5), builds a context block with note paths, calls **Claude** (`claude-sonnet-4-6`), returns the answer plus source chunks (text, `source`, `chunk`, `distance`).
-3. Exposes **`GET /health`** with `status`, `chunks_indexed`, and model name.
+---
 
-**Request body** (`POST /query`):
+## Configuration
+
+Environment variables are loaded from `.env` (server) and/or shell env.
+
+| Variable | Purpose | Default |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | Claude API key (required for `/query`) | none |
+| `CHROMA_HOST` | Chroma host (set for remote/docker Chroma) | empty (use local persistent DB) |
+| `CHROMA_PORT` | Chroma port | `8000` |
+| `CHROMA_PATH` | local persistent Chroma path | `./chroma_db` |
+| `COLLECTION` | collection name | `obsidian_vault` |
+| `MODEL_NAME` | embedding model | `all-mpnet-base-v2` |
+| `CHUNK_SIZE` | chunk size (chars) | `512` |
+| `CHUNK_OVERLAP` | chunk overlap (chars) | `64` |
+| `CLAUDE_MODEL` | response/filter extraction model | `claude-sonnet-4-6` |
+| `TOP_K` | default retrieval chunks | `5` |
+| `MAX_TOKENS` | Claude output cap | `1024` |
+| `VAULT_PATH` | docker watcher mount source | none |
+
+---
+
+## Components
+
+### `rag/ingest.py`
+
+- Recursively indexes all `*.md` files (skips hidden paths).
+- Parses frontmatter and preserves keys as chunk metadata.
+- Fills missing frontmatter keys with empty strings across all chunks (important for Chroma `where` filters).
+- Cleans markdown (`[[wikilinks]]`, checkboxes, image embeds, spacing).
+- Chunks text with overlap and upserts deterministic IDs.
+
+```bash
+python rag/ingest.py --vault /path/to/vault
+python rag/ingest.py --vault /path/to/vault --reset
+```
+
+### `rag/server.py`
+
+- FastAPI endpoints:
+  - `GET /health`
+  - `POST /query`
+- `POST /query` flow:
+  1. Use Claude to extract structured metadata filters (`where`) + cleaned `search_query`.
+  2. Embed cleaned query.
+  3. Query Chroma (retry without filters if filtered query fails).
+  4. Build context from matched note chunks.
+  5. Call Claude for final answer.
+  6. Return answer + source chunks.
+- CORS allows `app://obsidian.md`, `http://localhost`, `http://127.0.0.1`.
+
+Example request:
 
 ```json
 {
-  "query": "What did I write about X?",
+  "query": "What books did I finish in 2025?",
   "top_k": 5
 }
 ```
 
-**CORS** allows Obsidian’s `app://obsidian.md` origin and localhost, for local/plugin clients.
+### `rag/watcher.py`
 
-If `ANTHROPIC_API_KEY` is missing, the process raises at import time.
+- Watches vault changes and incrementally re-indexes markdown files.
+- Handles create/modify/delete/move with debounce.
+- Deletes stale chunks before re-upserting changed files.
+
+```bash
+python rag/watcher.py --vault /path/to/vault
+```
 
 ---
 
-## Taskfile (`task`)
+## Taskfile shortcuts
 
-Defined in `Taskfile.yml`:
+`Taskfile.yml` defaults `VAULT=./vault`.
 
-| Task | What it does |
-|------|----------------|
-| `task ingest` | `python ingest.py --vault "{{.VAULT}}"` (default `VAULT`: `./vault`) |
-| `task ingest-reset` | Same with `--reset` |
-| `task server` | `uvicorn server:app --host 127.0.0.1 --port 8000 --reload` |
-| `task copy-plugin` | Copies `./obsidian` plugin assets into the vault’s `.obsidian/plugins/` tree (companion to the optional Obsidian-side plugin; see that folder’s README if present) |
+| Task | Command |
+|---|---|
+| `task ingest` | `python rag/ingest.py --vault "{{.VAULT}}"` |
+| `task ingest-reset` | `python rag/ingest.py --vault "{{.VAULT}}" --reset` |
+| `task ingest-docker` | `CHROMA_HOST=localhost CHROMA_PORT=8001 python rag/ingest.py --vault "{{.VAULT}}"` |
+| `task server` | `uvicorn rag/server:app --host 127.0.0.1 --port 8000 --reload` |
+| `task copy-plugin` | copy plugin build artifacts into vault plugin folder |
 
-Override the vault path:
+Override vault:
 
 ```bash
-task VAULT=~/Notes/Obsidian ingest
+task VAULT=/absolute/path/to/vault ingest
+```
+
+---
+
+## Docker Compose workflow
+
+`docker-compose.yml` runs:
+- `chromadb` on `127.0.0.1:8001`
+- `server` on `127.0.0.1:8000`
+- `watcher` with read-only vault mount
+
+Usage:
+
+```bash
+# in .env:
+# ANTHROPIC_API_KEY=...
+# VAULT_PATH=/absolute/path/to/your/obsidian/vault
+
+docker compose up --build
+```
+
+Notes:
+- `server` and `watcher` share `./model_cache` for embedding model reuse.
+- In Docker mode, services talk to Chroma via `CHROMA_HOST=chromadb`.
+
+---
+
+## API examples
+
+Health check:
+
+```bash
+curl -s http://127.0.0.1:8000/health | jq
+```
+
+Basic query:
+
+```bash
+curl -s -X POST http://127.0.0.1:8000/query \
+  -H "Content-Type: application/json" \
+  -d '{
+    "query": "What did I learn about recursion?",
+    "top_k": 5
+  }' | jq
+```
+
+Query likely to trigger metadata filter extraction:
+
+```bash
+curl -s -X POST http://127.0.0.1:8000/query \
+  -H "Content-Type: application/json" \
+  -d '{
+    "query": "What books did I finish in 2025?",
+    "top_k": 5
+  }' | jq
+```
+
+Without `jq`:
+
+```bash
+curl -X POST http://127.0.0.1:8000/query \
+  -H "Content-Type: application/json" \
+  -d '{"query":"Summarize my notes on vector databases","top_k":5}'
 ```
 
 ---
 
 ## Troubleshooting
 
-- **`RuntimeError: Missing ANTHROPIC_API_KEY`** — set the key in `.env` or the environment before starting uvicorn.
-- **Empty or stale index** — run `ingest` again; use `--reset` or `task ingest-reset` for a full rebuild.
-- **`ModuleNotFoundError` for `fastapi` or `anthropic`** — run `pip install fastapi anthropic`.
+- Missing API key: set `ANTHROPIC_API_KEY` in `.env`.
+- No results: run fresh ingest (`task ingest-reset` or `python rag/ingest.py --vault ... --reset`).
+- Slow first startup: sentence-transformer model download is expected.
+- Chroma connection issues: verify `CHROMA_HOST` / `CHROMA_PORT` and whether you are using local (`CHROMA_PATH`) vs docker/remote mode.

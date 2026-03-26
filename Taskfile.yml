@@ -9,21 +9,26 @@ vars:
 tasks:
   copy-plugin:
     desc: Copy the plugin to the designated vault
-    dir: ./obsidian
+    dir: ./obsidian-plugin
     cmds:
       - mkdir -p "{{.VAULT}}/.obsidian/plugins/obsidian-rag" && cp main.js manifest.json styles.css "{{.VAULT}}/.obsidian/plugins/obsidian-rag"
   ingest:
     desc: Ingest the vault
     cmds:
-      - python ingest.py --vault "{{.VAULT}}"
+      - python rag/ingest.py --vault "{{.VAULT}}"
+    silent: true
+  ingest-docker:
+    desc: Ingest the vault in a docker container
+    cmds:
+      - CHROMA_HOST=localhost CHROMA_PORT=8001 python rag/ingest.py --vault "{{.VAULT}}"
     silent: true
   ingest-reset:
     desc: Ingest the vault
     cmds:
-      - python ingest.py --vault "{{.VAULT}}" --reset
+      - python rag/ingest.py --vault "{{.VAULT}}" --reset
     silent: true
   server:
     desc: Run the server
     cmds:
-      - uvicorn server:app --host 127.0.0.1 --port 8000 --reload
+      - uvicorn rag/server:app --host 127.0.0.1 --port 8000 --reload
     silent: true

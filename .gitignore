@@ -3,3 +3,5 @@ chroma_db
 obsenv
 .env
 obsidian/node_modules
+model_cache
+obsidian-plugin/node_modules
