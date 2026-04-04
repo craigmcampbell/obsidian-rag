@@ -1,12 +1,39 @@
 # Obsidian RAG
 
-Local-first RAG stack for Obsidian notes:
-- index markdown notes into ChromaDB
-- query with FastAPI
-- answer with Anthropic Claude
-- optional file watcher + Docker Compose workflow
+## What this is (and why it’s here)
 
-Default embedding model: `all-mpnet-base-v2` (Sentence Transformers).
+**What it does.** This is a **local-first RAG stack** for an [Obsidian](https://obsidian.md/) vault. Markdown is cleaned and split into chunks, embedded with [Sentence Transformers](https://www.sbert.net/) (default: `all-mpnet-base-v2`), and stored in **[ChromaDB](https://www.trychroma.com/)** with note path and frontmatter as metadata. A **FastAPI** service exposes `/query`: it uses **Anthropic Claude** to turn a natural-language question into a structured Chroma filter plus a clean search string, retrieves the top matching chunks, then asks Claude again for an answer **grounded in those sources** (with citations). An optional **Obsidian plugin** (“Vault RAG”) adds a side panel that calls the same API—so you can use curl, a script, or the editor UI.
+
+**Why it exists.** Personal notes are a private knowledge base; this keeps **indexing and vectors on your machine** (or a host you control via Docker), limits what leaves the box to **the current question and retrieved snippets** for the LLM, and demonstrates an end-to-end pattern: **ingest → vector store → metadata-aware retrieval → RAG response**, wired to a real product (Obsidian) instead of a notebook-only demo.
+
+**How to run it (30-second version).** Python 3.10+, install deps from `requirements.txt`, copy `.env.sample` to `.env`, set `ANTHROPIC_API_KEY`, point ingest at your vault, start the API server. Exact commands are in **[Quick start (local Python)](#quick-start-local-python)** below; Docker Compose and the file watcher are documented further down.
+
+### Architecture
+
+```mermaid
+flowchart LR
+  subgraph ingest [Ingest pipeline]
+    V[Markdown vault] --> I[Clean, chunk, embed]
+    I --> C[(ChromaDB)]
+  end
+  subgraph query [Query pipeline]
+    U[Question] --> S[FastAPI /query]
+    S --> F[Claude: metadata filter + search text]
+    F --> C
+    C --> R[Top-k chunks + context]
+    R --> A[Claude: grounded answer]
+    A --> O[Answer + sources]
+  end
+  P[Obsidian plugin] --> S
+  W[Optional watcher] --> I
+```
+
+1. **Ingest** (`rag/ingest.py`) walks the vault, normalizes frontmatter for consistent Chroma `where` filters, and upserts chunks with deterministic IDs.
+2. **Store** Chroma holds dense vectors and metadata; you can use embedded SQLite (`CHROMA_PATH`) or the Compose-hosted Chroma service.
+3. **Query** (`rag/server.py`) is a small orchestration layer: LLM-assisted retrieval, then RAG completion; CORS is set up for Obsidian’s `app://` origin.
+4. **Plugin** (`obsidian-plugin/`) is a desktop-only side view: configurable server URL and `top_k`, displays the answer and source chunks.
+
+Everything after the next horizontal rule is the **operator / developer reference** (config tables, Taskfile, API examples, troubleshooting).
 
 ---
 
